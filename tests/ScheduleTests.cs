@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using BedsideClock;
 
 internal static class ScheduleTests
@@ -32,9 +33,9 @@ internal static class ScheduleTests
         var fajr = times[0];
         Equal(false, fajr.IsDue(fajr.At.AddSeconds(-1), null));
         Equal(true, fajr.IsDue(fajr.At, null));
-        Equal(true, fajr.IsDue(fajr.At.AddSeconds(89), null));
-        Equal(false, fajr.IsDue(fajr.At.AddSeconds(90), null));
-        Equal(false, fajr.IsDue(fajr.At.AddSeconds(3), fajr.At));
+        Equal(true, fajr.IsDue(fajr.At.AddSeconds(2), null));
+        Equal(false, fajr.IsDue(fajr.At.AddSeconds(3), null));
+        Equal(false, fajr.IsDue(fajr.At.AddSeconds(1), fajr.At));
         Equal(true, fajr.IsDue(fajr.At, fajr.At.AddDays(-1)));
         var day = new DateTime(2026, 12, 11);
         Equal("Nighttime", DayPart.At(day.AddHours(5), 6, 17, 21));
@@ -44,6 +45,31 @@ internal static class ScheduleTests
         Equal("Nighttime", DayPart.At(day.AddHours(21), 6, 17, 21));
         Equal(new DateTime(2026, 12, 11, 23, 30, 0),
             PrayerSchedule.InAtlanta(new DateTimeOffset(2026, 12, 12, 4, 30, 0, TimeSpan.Zero)).DateTime);
+        using (var source = File.OpenText("data/atlanta-2026.csv"))
+        {
+            var timetable = Timetable.Read(source);
+            Equal(2026, timetable.Year);
+            Equal("17:46", timetable.ForDate(day)[2].At.ToString("HH:mm"));
+            Equal("05:25", timetable.ForDate(new DateTime(2026, 5, 1))[0].At.ToString("HH:mm"));
+            Equal("20:55", timetable.ForDate(new DateTime(2026, 8, 1))[2].At.ToString("HH:mm"));
+        }
+        var leap = new System.Text.StringBuilder("date,fajr,zuhr_asr,maghrib_isha\n");
+        for (var date = new DateTime(2028, 1, 1); date.Year == 2028; date = date.AddDays(1))
+            leap.AppendLine(date.ToString("yyyy-MM-dd") + ",05:30,12:30,18:30");
+        var future = Timetable.Read(new StringReader(leap.ToString()));
+        Equal(2028, future.Year);
+        Equal("05:30", future.ForDate(new DateTime(2028, 2, 29))[0].At.ToString("HH:mm"));
+        Invalid("date,fajr,zuhr_asr,maghrib_isha\n2027-01-01,05:30,12:30,18:30\n");
+        Invalid(leap.ToString() + "2028-01-01,05:30,12:30,18:30\n");
+        Invalid(leap.ToString().Replace("05:30", "25:30"));
+        Invalid(leap.ToString().Replace("05:30", "15:30"));
         Console.WriteLine("{0} clock and schedule checks passed.", assertions);
+    }
+
+    private static void Invalid(string csv)
+    {
+        try { Timetable.Read(new StringReader(csv)); }
+        catch (InvalidDataException) { assertions++; return; }
+        throw new Exception("Invalid timetable was accepted.");
     }
 }

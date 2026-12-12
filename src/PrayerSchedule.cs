@@ -15,7 +15,7 @@ namespace BedsideClock
 
         public bool IsDue(DateTimeOffset now, DateTimeOffset? lastPlayed)
         {
-            return now >= At && now < At.AddSeconds(90) && !(lastPlayed >= At);
+            return now >= At && now < At.AddSeconds(3) && !(lastPlayed >= At);
         }
     }
 
@@ -56,16 +56,28 @@ namespace BedsideClock
             double fajr = SunEvent(solarDay + 5.0 / 24, 16, -1);
             double zuhr = SolarNoon(solarDay + 12.0 / 24) + 1.0 / 60;
             double maghrib = SunEvent(solarDay + 18.0 / 24, 0.833, 1) + 18.0 / 60;
+            return AtLocalTimes(date, RoundedTime(fajr + zoneCorrection),
+                RoundedTime(zuhr + zoneCorrection), RoundedTime(maghrib + zoneCorrection));
+        }
+
+        public static Prayer[] AtLocalTimes(DateTime date, TimeSpan fajr, TimeSpan zuhr, TimeSpan maghrib)
+        {
+            date = DateTime.SpecifyKind(date.Date, DateTimeKind.Unspecified);
             return new[] {
-                new Prayer("Fajr", ToClockTime(date, offset, fajr + zoneCorrection)),
-                new Prayer("Zuhr / Asr", ToClockTime(date, offset, zuhr + zoneCorrection)),
-                new Prayer("Maghrib / Isha", ToClockTime(date, offset, maghrib + zoneCorrection))
+                new Prayer("Fajr", EasternTime(date + fajr)),
+                new Prayer("Zuhr / Asr", EasternTime(date + zuhr)),
+                new Prayer("Maghrib / Isha", EasternTime(date + maghrib))
             };
         }
 
-        private static DateTimeOffset ToClockTime(DateTime date, TimeSpan offset, double hours)
+        private static DateTimeOffset EasternTime(DateTime date)
         {
-            return new DateTimeOffset(date.AddMinutes(Math.Floor(hours * 60 + 0.5)), offset);
+            return new DateTimeOffset(date, Eastern.GetUtcOffset(date));
+        }
+
+        private static TimeSpan RoundedTime(double hours)
+        {
+            return TimeSpan.FromMinutes(Math.Floor(hours * 60 + 0.5));
         }
 
         private static double SunEvent(double days, double depression, int direction)

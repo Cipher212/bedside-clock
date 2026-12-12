@@ -1,0 +1,52 @@
+# Bedside Clock
+
+A full-screen Windows 11 clock for a bedside laptop. It shows the weekday, part of day, large 12-hour time, AM or PM, and date. Nighttime uses a darker display with adjustable brightness. The clock and prayer reminders use Atlanta local time and work offline.
+
+## Run the clock
+
+1. Extract the Windows ZIP into a folder you plan to keep.
+2. Open `BedsideClock.exe`. Keep the `data` folder beside the executable.
+3. Press **Ctrl+Shift+T** and try **Run full cycle**. The cycle shows each part of day for two seconds and plays the first five seconds of each adhan. You can also try a single step and let the track play in full.
+4. Press **Ctrl+Shift+S** for the three prayer times, per-prayer enable and volume controls, brightness, and day-part settings. For the Lenovo, enable **Start when I sign in to Windows** after moving the app to its permanent folder.
+
+The clock requests that Windows keep the screen and computer awake while it is open. Leave the laptop plugged in and open. After a restart, sign in to the Windows account that runs the clock. Windows sign-out and shutdown still work normally.
+
+| Keys | Action |
+| --- | --- |
+| Space | Read the time, date and part of day aloud using Windows speech |
+| Ctrl+Shift+S | Open caregiver settings |
+| Ctrl+Shift+T | Open or close Test Mode |
+| Ctrl+Shift+X | Stop the adhan |
+| Ctrl+Shift+Q | Exit the clock |
+
+The full-screen clock ignores ordinary window-close requests, including Alt+F4. Test Mode uses simulated times. A scheduled live reminder takes priority over a test. The default day-part changes are 6 AM, noon, 5 PM and 9 PM.
+
+## Prayer timetable
+
+The bundled 2026 CSV uses the published [Jaffari Center of Atlanta calendar](https://jaffari.com/wp-content/uploads/2025/12/Jaffari-Calander-2026-02-ATL.pdf). It contains Fajr, combined Zuhr/Asr and combined Maghrib/Isha. The center's PDF calls them Fajar, Zuhr/Asr and Maghreban.
+
+To add another year, open Settings and choose **Import yearly timetable CSV**. Supply every date of that year exactly once. Enter the center's local Eastern times in 24-hour format, including its daylight-saving changes. This is the format with an example row.
+
+```csv
+date,fajr,zuhr_asr,maghrib_isha
+2026-12-11,06:12,12:30,17:46
+```
+
+Imported years take precedence over a bundled timetable for the same year. For a year with no loaded timetable, the app uses the [center's online calculation settings](https://jaffari.com/isite/lungo/twitteroauth/date.html) with the [U.S. Naval Observatory's solar-position formulas](https://aa.usno.navy.mil/faq/sun_approx). Settings shows which source is active. The daily calculation and the printed calendar can differ by a few minutes. Import the center's new timetable when published to use its printed times.
+
+## Adhan recording
+
+An `adhan.mp3` beside the executable is used automatically. **Choose adhan MP3** in Settings copies a replacement into the current user's local app data. You can test speaker volume in Settings even if a prayer reminder is disabled.
+
+The personal test package uses the supplied [Shia Azan recording](https://www.youtube.com/watch?v=krHFI0kEh-k) from the YouTube uploader jawad813. The edit removes the first 6.53 seconds and uses FFmpeg's pitch-preserving 1.5× tempo filter. Keep the recording and the personal test package for household use. The source and developer build contain no recording.
+
+## Build from source
+
+On Windows 11, use the built-in .NET Framework C# compiler. Open PowerShell in this folder and run these commands.
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\build.ps1 -Test
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
+```
+
+The app is written to `bin\BedsideClock.exe`. A public Windows release can include the executable and `bin\data`. Each household can add its own MP3.
