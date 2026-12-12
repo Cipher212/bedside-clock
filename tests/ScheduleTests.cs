@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Text;
 using BedsideClock;
 
 internal static class ScheduleTests
@@ -63,7 +64,31 @@ internal static class ScheduleTests
         Invalid(leap.ToString() + "2028-01-01,05:30,12:30,18:30\n");
         Invalid(leap.ToString().Replace("05:30", "25:30"));
         Invalid(leap.ToString().Replace("05:30", "15:30"));
+        CheckWeather();
         Console.WriteLine("{0} clock and schedule checks passed.", assertions);
+    }
+
+    private static void CheckWeather()
+    {
+        const string json = "{\"properties\":{\"periods\":[{\"startTime\":\"2026-12-11T17:00:00-05:00\","
+            + "\"endTime\":\"2026-12-11T18:00:00-05:00\",\"isDaytime\":false,\"temperature\":37,"
+            + "\"temperatureUnit\":\"F\",\"shortForecast\":\"Clear\"}]}}";
+        using (var source = new MemoryStream(Encoding.UTF8.GetBytes(json)))
+        {
+            var periods = WeatherService.ReadForecast(source);
+            var start = new DateTimeOffset(2026, 12, 11, 17, 0, 0, TimeSpan.FromHours(-5));
+            var period = WeatherService.At(periods, start);
+            Equal("Clear", period.Description);
+            Equal("37°F", period.Temperature(false));
+            Equal("3°C", period.Temperature(true));
+            Equal(WeatherIcon.Moon, period.Icon);
+            Equal(null, WeatherService.At(periods, start.AddHours(1)));
+            Equal(null, WeatherService.At(periods, start.AddSeconds(-1)));
+            period.Description = "Slight Chance Rain Showers then Thunderstorms";
+            Equal(WeatherIcon.Storm, period.Icon);
+            period.Description = "Freezing Rain";
+            Equal(WeatherIcon.Snow, period.Icon);
+        }
     }
 
     private static void Invalid(string csv)

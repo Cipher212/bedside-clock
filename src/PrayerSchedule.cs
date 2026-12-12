@@ -21,11 +21,11 @@ namespace BedsideClock
 
     internal static class DayPart
     {
-        public static string At(DateTime time, int morning, int evening, int night)
+        public static string At(DateTime time, int morning, int evening, int night, int afternoon = 12)
         {
             if (time.Hour < morning || time.Hour >= night)
                 return "Nighttime";
-            if (time.Hour < 12)
+            if (time.Hour < afternoon)
                 return "Morning";
             return time.Hour < evening ? "Afternoon" : "Evening";
         }

@@ -20,8 +20,10 @@ namespace BedsideClock
         public int MaghribIshaVolume = 45;
         public int NightBrightness = 55;
         public int Morning = 6;
+        public int Afternoon = 12;
         public int Evening = 17;
         public int Night = 21;
+        public DisplayPreferences Display = new DisplayPreferences();
         public string LastFajr;
         public string LastZuhrAsr;
         public string LastMaghribIsha;
@@ -36,7 +38,10 @@ namespace BedsideClock
                 using (var stream = File.OpenRead(FilePath))
                 {
                     var settings = (Settings)Serializer.Deserialize(stream);
-                    if (settings.Morning < 1 || settings.Morning > 11 || settings.Evening < 13
+                    settings.Display = settings.Display ?? new DisplayPreferences();
+                    if (settings.Morning < 1 || settings.Morning > 11 || settings.Afternoon < 11
+                        || settings.Afternoon > 15 || settings.Afternoon <= settings.Morning
+                        || settings.Evening <= settings.Afternoon || settings.Evening < 13
                         || settings.Night > 23 || settings.Evening >= settings.Night)
                         throw new InvalidDataException("Invalid day-part hours.");
                     return settings;
@@ -62,6 +67,11 @@ namespace BedsideClock
                 File.Replace(temporary, FilePath, null);
             else
                 File.Move(temporary, FilePath);
+        }
+
+        internal Settings Copy()
+        {
+            return (Settings)MemberwiseClone();
         }
 
         internal string AudioPath

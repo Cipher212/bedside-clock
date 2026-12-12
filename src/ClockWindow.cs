@@ -5,6 +5,8 @@ using System.Runtime.InteropServices;
 using System.Speech.Synthesis;
 using System.Threading;
 using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -30,11 +32,16 @@ namespace BedsideClock
         private SpeechSynthesizer speaker;
         private bool playing;
         private bool canClose;
-        private bool? nightTheme;
+        private ClockTheme? renderedTheme;
+        private bool renderedSystemContrast;
+        private Color renderedSystemBackground;
+        private Color renderedSystemText;
         private int renderedBrightness;
+        private Viewbox header;
         private string activePrayer;
         private DateTimeOffset? prayerNoticeUntil;
         private string audioSource;
+        private string defaultVoice;
         private string timetableStatus;
         private Grid clockLayout;
 
@@ -82,6 +89,7 @@ namespace BedsideClock
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
             Background = Brushes.Black;
             Content = BuildClock();
+            ApplyDisplayPreferences();
             if (warning != null)
                 status.Text = warning;
             player.MediaEnded += delegate { StopAdhan(); };
@@ -116,6 +124,10 @@ namespace BedsideClock
             Closed += delegate
             {
                 timer.Stop();
+                weatherLifetime.Cancel();
+                if (weatherService != null)
+                    weatherService.Dispose();
+                weatherLifetime.Dispose();
                 player.Close();
                 if (speaker != null)
                     speaker.Dispose();
@@ -133,18 +145,20 @@ namespace BedsideClock
         private UIElement BuildClock()
         {
             var face = new StackPanel { Width = 1370 };
-            var header = new Viewbox { Child = heading, Height = 145, MaxWidth = 1370,
+            header = new Viewbox { Child = heading, Height = 145, MaxWidth = 1370,
                 StretchDirection = StretchDirection.DownOnly };
             var digits = new StackPanel { Orientation = Orientation.Horizontal,
                 HorizontalAlignment = HorizontalAlignment.Center };
-            time.FontFamily = new FontFamily("Segoe UI");
             digits.Children.Add(time);
             amPm.Margin = new Thickness(22, 0, 0, 34);
             amPm.VerticalAlignment = VerticalAlignment.Bottom;
             digits.Children.Add(amPm);
             face.Children.Add(header);
-            face.Children.Add(digits);
-            face.Children.Add(date);
+            face.Children.Add(new Viewbox { Child = digits, MaxWidth = 1370, StretchDirection = StretchDirection.DownOnly });
+            var details = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center };
+            details.Children.Add(date);
+            AddWeather(details);
+            face.Children.Add(new Viewbox { Child = details, MaxWidth = 1320, StretchDirection = StretchDirection.DownOnly });
             status.Margin = new Thickness(0, 22, 0, 0);
             face.Children.Add(status);
             clockLayout = new Grid();
@@ -169,11 +183,12 @@ namespace BedsideClock
                 StopAdhan();
             var displayTime = testTime ?? now;
             string part = PartAt(displayTime);
-            SetText(heading, activePrayer ?? (displayTime.ToString("dddd", English) + " " + part).ToUpperInvariant());
-            SetText(time, displayTime.ToString("h:mm", English));
+            SetHeading(activePrayer ?? DayHeading(displayTime));
+            SetText(time, displayTime.ToString(settings.Display.ShowSeconds ? "h:mm:ss" : "h:mm", English));
             SetText(amPm, displayTime.ToString("tt", English));
-            SetText(date, displayTime.ToString("MMMM d, yyyy", English));
+            SetText(date, displayTime.ToString(DateFormat(settings.Display.DateStyle), English));
             SetColors(part == "Nighttime");
+            RefreshWeather(now);
         }
 
         private static void SetText(TextBlock block, string value)
@@ -209,26 +224,81 @@ namespace BedsideClock
 
         private string PartAt(DateTimeOffset now)
         {
-            return DayPart.At(now.DateTime, settings.Morning, settings.Evening, settings.Night);
+            return DayPart.At(now.DateTime, settings.Morning, settings.Evening, settings.Night, settings.Afternoon);
+        }
+
+        private string DayHeading(DateTimeOffset now)
+        {
+            string label = now.ToString("dddd", English);
+            if (settings.Display.ShowDayPart)
+                label += " " + PartAt(now);
+            return settings.Display.UppercaseHeading ? label.ToUpperInvariant() : label;
+        }
+
+        private void SetHeading(string value)
+        {
+            if (heading.Text == value)
+                return;
+            heading.Text = value;
+            var peer = UIElementAutomationPeer.FromElement(heading);
+            if (peer != null && AutomationPeer.ListenerExists(AutomationEvents.LiveRegionChanged))
+                peer.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
+        }
+
+        private static string DateFormat(ClockDateStyle style)
+        {
+            if (style == ClockDateStyle.MonthAndDay) return "MMMM d";
+            if (style == ClockDateStyle.Short) return "MMM d, yyyy";
+            return "MMMM d, yyyy";
+        }
+
+        private void ApplyDisplayPreferences()
+        {
+            var options = settings.Display;
+            var faceFont = new FontFamily(options.FontName);
+            foreach (TextBlock label in new[] { heading, time, amPm, date, weatherText })
+                label.FontFamily = faceFont;
+            heading.FontSize = 106 * DisplayPreferences.Limit(options.HeadingSize, 60, 145) / 100.0;
+            header.Height = heading.FontSize * 1.37;
+            time.FontSize = 286 * DisplayPreferences.Limit(options.TimeSize, 60, 145) / 100.0;
+            time.FontWeight = options.HeavyDigits ? FontWeights.Bold : FontWeights.SemiBold;
+            amPm.FontSize = 96 * DisplayPreferences.Limit(options.AmPmSize, 60, 145) / 100.0;
+            date.FontSize = 63 * DisplayPreferences.Limit(options.DateSize, 60, 145) / 100.0;
+            bool showDate = options.DateStyle != ClockDateStyle.Hidden;
+            date.Visibility = showDate ? Visibility.Visible : Visibility.Collapsed;
+            weatherGroup.Margin = new Thickness(showDate ? 22 : 0, 0, 0, 0);
+            weatherImage.Width = weatherImage.Height = DisplayPreferences.Limit(options.WeatherSize, 25, 75);
+            weatherText.FontSize = weatherImage.Height * 0.78;
+            AutomationProperties.SetLiveSetting(heading, AutomationLiveSetting.Polite);
+            renderedTheme = null;
+            nextWeatherDisplay = DateTimeOffset.MinValue;
         }
 
         private void SetColors(bool night)
         {
-            int setting = Math.Min(100, Math.Max(45, settings.NightBrightness));
-            if (nightTheme == night && renderedBrightness == setting)
+            ClockTheme theme = night ? settings.Display.NightTheme : settings.Display.DayTheme;
+            int setting = night ? settings.NightBrightness : 100;
+            bool systemContrast = settings.Display.UseWindowsContrast && SystemParameters.HighContrast;
+            if (renderedTheme == theme && renderedBrightness == setting && renderedSystemContrast == systemContrast
+                && (!systemContrast || (renderedSystemBackground == SystemColors.WindowColor
+                    && renderedSystemText == SystemColors.WindowTextColor)))
                 return;
-            nightTheme = night;
+            renderedTheme = theme;
             renderedBrightness = setting;
-            byte level = (byte)(setting * 255 / 100);
-            var plain = new SolidColorBrush(night ? Color.FromRgb(level, level, level) : Color.FromRgb(15, 36, 58));
-            var accent = new SolidColorBrush(night ? Color.FromRgb(level, level, (byte)(level * 0.77))
-                : Color.FromRgb(14, 48, 76));
-            foreach (TextBlock label in new[] { time, amPm, date, status })
-                label.Foreground = plain;
-            heading.Foreground = accent;
-            Background = night
-                ? new LinearGradientBrush(Color.FromRgb(5, 10, 25), Color.FromRgb(12, 22, 42), 80)
-                : new LinearGradientBrush(Color.FromRgb(200, 230, 248), Color.FromRgb(255, 246, 222), 80);
+            renderedSystemContrast = systemContrast;
+            if (systemContrast)
+            {
+                renderedSystemBackground = SystemColors.WindowColor;
+                renderedSystemText = SystemColors.WindowTextColor;
+            }
+            var palette = ClockPalette.Create(theme, setting, systemContrast);
+            foreach (TextBlock label in new[] { time, amPm, date, status, weatherText })
+                label.Foreground = palette.Text;
+            heading.Foreground = palette.Heading;
+            Background = palette.Background;
+            weatherInk = palette.Text;
+            drawnIcon = null;
+            nextWeatherDisplay = DateTimeOffset.MinValue;
         }
 
         private void OnClockKey(object sender, KeyEventArgs args)
@@ -244,7 +314,7 @@ namespace BedsideClock
             {
                 if (testPanel != null)
                     return false;
-                if (activePrayer == null)
+                if (activePrayer == null && settings.Display.SpeakWithSpace)
                     SpeakTime();
                 return true;
             }
@@ -266,18 +336,48 @@ namespace BedsideClock
 
         private void SpeakTime()
         {
-            StopAdhan();
+            SpeakTime(settings.Display);
+        }
+
+        private void SpeakTime(DisplayPreferences options)
+        {
+            if (activePrayer != null)
+                return;
             try
             {
                 if (speaker == null)
-                    speaker = new SpeechSynthesizer { Rate = -2 };
+                {
+                    speaker = new SpeechSynthesizer();
+                    defaultVoice = speaker.Voice.Name;
+                }
                 var now = testTime ?? Now();
                 speaker.SpeakAsyncCancelAll();
-                speaker.SpeakAsync("It's " + PartAt(now) + ". It's " + now.ToString("h:mm tt", English)
-                    + ". Today is " + now.ToString("dddd, MMMM d", English) + ".");
+                var voice = System.Linq.Enumerable.FirstOrDefault(speaker.GetInstalledVoices(),
+                    item => item.Enabled && item.VoiceInfo.Name == options.Voice);
+                if (voice != null)
+                    speaker.SelectVoice(voice.VoiceInfo.Name);
+                else if (speaker.Voice.Name != defaultVoice)
+                    speaker.SelectVoice(defaultVoice);
+                speaker.Rate = DisplayPreferences.Limit(options.SpeechRate, -10, 10);
+                speaker.Volume = DisplayPreferences.Limit(options.SpeechVolume, 0, 100);
+                string message = "It's " + now.ToString("h:mm tt", English) + ".";
+                if (options.SpeakDayPart)
+                    message = "It's " + PartAt(now) + ". " + message;
+                if (options.SpeakDate)
+                    message += " Today is " + now.ToString("dddd, MMMM d", English) + ".";
+                if (options.SpeakWeather && options.Weather != WeatherDisplay.Hidden && currentWeather != null)
+                {
+                    message += " Suwanee forecast. " + currentWeather.Description + ".";
+                    int? degrees = currentWeather.TemperatureValue(options.Celsius);
+                    if (degrees.HasValue)
+                        message += " " + degrees.Value + " degrees " + (options.Celsius ? "Celsius." : "Fahrenheit.");
+                }
+                speaker.SpeakAsync(message);
             }
-            catch (InvalidOperationException)
+            catch (Exception ex)
             {
+                if (!(ex is InvalidOperationException || ex is ArgumentException || ex is NotSupportedException))
+                    throw;
                 status.Text = "Windows speech is unavailable on this PC.";
             }
         }
@@ -286,7 +386,7 @@ namespace BedsideClock
         {
             StopAdhan();
             activePrayer = name;
-            heading.Text = name;
+            SetHeading(name);
             if (!PreloadAudio())
             {
                 prayerNoticeUntil = DateTimeOffset.UtcNow.AddSeconds(15);
@@ -329,7 +429,7 @@ namespace BedsideClock
             activePrayer = null;
             prayerNoticeUntil = null;
             var now = testTime ?? Now();
-            heading.Text = (now.ToString("dddd", English) + " " + PartAt(now)).ToUpperInvariant();
+            SetHeading(DayHeading(now));
         }
 
         private void SaveSettings()

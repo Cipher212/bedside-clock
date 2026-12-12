@@ -47,7 +47,9 @@ namespace BedsideClock
                 Refresh();
             }));
             controls.Children.Add(MakeButton("Return to live clock", delegate { EndTest(); Refresh(); }));
-            testPanel = new Border { Child = group, Background = Brushes.WhiteSmoke };
+            testPanel = new Border { Child = group };
+            testPanel.SetResourceReference(Border.BackgroundProperty, SystemColors.WindowBrushKey);
+            testStatus.SetResourceReference(TextBlock.ForegroundProperty, SystemColors.WindowTextBrushKey);
             Grid.SetRow(testPanel, 1);
             clockLayout.Children.Add(testPanel);
             Focus();
@@ -59,7 +61,7 @@ namespace BedsideClock
             testStep = step;
             if (step < 4)
             {
-                int[] hours = { settings.Morning, 14, settings.Evening, settings.Night };
+                int[] hours = { settings.Morning, settings.Afternoon, settings.Evening, settings.Night };
                 DateTimeOffset now = Now();
                 testTime = new DateTimeOffset(now.Year, now.Month, now.Day, hours[step], 15, 0, now.Offset);
                 testStatus.Text = "Test Mode  ·  " + PartAt(testTime.Value);

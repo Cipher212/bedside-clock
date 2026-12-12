@@ -1,13 +1,13 @@
 # Bedside Clock
 
-A full-screen Windows 11 clock for a bedside laptop. It shows the weekday, part of day, large 12-hour time, AM or PM, and date. Nighttime uses a darker display with adjustable brightness. The clock and prayer reminders use Atlanta local time and work offline.
+A full-screen Windows 11 clock for a bedside laptop. It shows the weekday, part of day, large 12-hour time, AM or PM, date, and a small Suwanee weather symbol. The clock and prayer reminders use Atlanta local time and work offline.
 
 ## Run the clock
 
 1. Extract the Windows ZIP into a folder you plan to keep.
 2. Open `BedsideClock.exe`. Keep the `data` folder beside the executable.
 3. Press **Ctrl+Shift+T** and try **Run full cycle**. The cycle shows each part of day for two seconds and plays the first five seconds of each adhan. You can also try a single step and let the track play in full.
-4. Press **Ctrl+Shift+S** for the three prayer times, per-prayer enable and volume controls, brightness, and day-part settings. For the Lenovo, enable **Start when I sign in to Windows** after moving the app to its permanent folder.
+4. Press **Ctrl+Shift+S** to configure the clock. On the Lenovo, enable **Windows → Start when I sign in to Windows** after moving the app to its permanent folder.
 
 The clock requests that Windows keep the screen and computer awake while it is open. Leave the laptop plugged in and open. After a restart, sign in to the Windows account that runs the clock. Windows sign-out and shutdown still work normally.
 
@@ -20,6 +20,15 @@ The clock requests that Windows keep the screen and computer awake while it is o
 | Ctrl+Shift+Q | Exit the clock |
 
 The full-screen clock ignores ordinary window-close requests, including Alt+F4. Test Mode uses simulated times. A scheduled live reminder takes priority over a test. The default day-part changes are 6 AM, noon, 5 PM and 9 PM.
+
+## Accessibility and weather
+
+- **Display** has independently selectable day and night palettes, including high-contrast white, black, and yellow combinations, plus grayscale and blue-on-white palettes. The clock can follow Windows contrast themes. Set the font, digit weight, heading size, time size, AM/PM size, date size and format, seconds, and day-part boundaries. Use the day and night color previews or Test Mode to check legibility.
+- **Speech** lets you choose an installed Windows voice, volume, speed, and whether Space reads the part of day, date, or weather. The test button lets you hear the current speech controls.
+- **Weather** lets you select the small symbol, add temperature or forecast text, change the symbol size, use Celsius, or hide weather entirely.
+- **Prayers** has individual adhan volume and enable controls, audio tests, and timetable import.
+
+Weather uses the [National Weather Service hourly forecast for Suwanee](https://forecast.weather.gov/MapClick.php?lat=34.0512&lon=-84.0707). The symbol appears when the app has a current forecast from a recent update. Weather refreshes about every 30 minutes with an Internet connection. Hiding weather turns off new forecast requests.
 
 ## Prayer timetable
 

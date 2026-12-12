@@ -3,7 +3,6 @@ using System.IO;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
-using System.Windows.Input;
 using Microsoft.Win32;
 
 namespace BedsideClock
@@ -17,16 +16,40 @@ namespace BedsideClock
         private void ShowSettings()
         {
             var dialog = new Window {
-                Title = "Bedside Clock Settings", Owner = this, Width = 640, Height = 680,
-                MinWidth = 500, MinHeight = 420, WindowStartupLocation = WindowStartupLocation.CenterOwner
+                Title = "Bedside Clock Settings", Owner = this,
+                Width = Math.Min(720, SystemParameters.WorkArea.Width - 20),
+                Height = Math.Min(720, SystemParameters.WorkArea.Height - 20),
+                MinWidth = 340, MinHeight = 260, WindowStartupLocation = WindowStartupLocation.CenterOwner
             };
-            var panel = new StackPanel { Margin = new Thickness(23) };
-            dialog.Content = new ScrollViewer { Content = panel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+            var tabs = new TabControl { FontSize = 16 };
+            var display = AddTab(tabs, "Display");
+            var speech = AddTab(tabs, "Speech");
+            var weather = AddTab(tabs, "Weather");
+            var panel = AddTab(tabs, "Prayers");
+            var windows = AddTab(tabs, "Windows");
+            var basePanel = new DockPanel { Margin = new Thickness(12) };
+            var footer = new StackPanel();
+            DockPanel.SetDock(footer, Dock.Bottom);
+            basePanel.Children.Add(footer);
+            basePanel.Children.Add(tabs);
+            dialog.Content = basePanel;
+            var readDisplay = AddDisplaySettings(display);
+            var readSpeech = AddSpeechSettings(speech);
+            var readWeather = AddWeatherSettings(weather);
+            AddHeading(display, "Day-part changes");
+            var morning = AddHour(display, "Morning starts", 1, 11, settings.Morning);
+            var afternoon = AddHour(display, "Afternoon starts", 11, 15, settings.Afternoon);
+            var evening = AddHour(display, "Evening starts", 13, 22, settings.Evening);
+            var night = AddHour(display, "Nighttime starts", 14, 23, settings.Night);
+            var brightness = AddSlider(display, "Nighttime text intensity", 45, 100, settings.NightBrightness);
+            var message = new TextBlock { FontSize = 15, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(4, 6, 4, 0) };
+            AutomationProperties.SetLiveSetting(message, AutomationLiveSetting.Polite);
+            footer.Children.Add(message);
             AddHeading(panel, "Jaffari prayer reminders");
             var now = Now();
             var source = new TextBlock {
                 Text = timetableStatus + "\n" + now.ToString("dddd, MMMM d", English),
-                FontSize = 15, Margin = new Thickness(0, 0, 0, 8)
+                FontSize = 15, Margin = new Thickness(0, 0, 0, 8), TextWrapping = TextWrapping.Wrap
             };
             panel.Children.Add(source);
             var enabled = new CheckBox[3];
@@ -35,21 +58,22 @@ namespace BedsideClock
             {
                 var prayer = today[i];
                 int index = i;
-                var row = new DockPanel { Margin = new Thickness(0, 3, 0, 3) };
+                var row = new WrapPanel { Margin = new Thickness(0, 3, 0, 3) };
                 enabled[i] = new CheckBox {
                     Content = prayer.Name + "  ·  " + prayer.At.ToString("h:mm tt", English),
-                    IsChecked = Enabled(i), Width = 225, FontSize = 16, VerticalAlignment = VerticalAlignment.Center
+                    IsChecked = Enabled(i), MinWidth = 220, FontSize = 16, VerticalAlignment = VerticalAlignment.Center
                 };
                 volumes[i] = SliderFor(prayer.Name + " volume", 0, 100, Volume(i));
+                volumes[i].Width = 125;
                 var test = MakeButton("Test " + prayer.Name, delegate
                 {
                     settingsStatus.Text = "Playing at " + (int)volumes[index].Value + "% volume.";
                     PlayAdhan((int)volumes[index].Value, PrayerHeading(index));
                 });
-                DockPanel.SetDock(test, Dock.Right);
-                row.Children.Add(test);
                 row.Children.Add(enabled[i]);
                 row.Children.Add(volumes[i]);
+                row.Children.Add(ValueLabel(volumes[i], "{0:0}%"));
+                row.Children.Add(test);
                 panel.Children.Add(row);
             }
             settingsStatus = new TextBlock { FontSize = 15, TextWrapping = TextWrapping.Wrap,
@@ -71,55 +95,61 @@ namespace BedsideClock
                     dialog.Close();
             }));
 
-            AddHeading(panel, "Clock display");
-            var morning = AddHour(panel, "Morning starts", 1, 11, settings.Morning);
-            var evening = AddHour(panel, "Evening starts", 13, 22, settings.Evening);
-            var night = AddHour(panel, "Nighttime starts", 14, 23, settings.Night);
-            var brightness = SliderFor("Nighttime brightness", 45, 100, settings.NightBrightness);
-            AddRow(panel, "Nighttime brightness", brightness);
             var startup = new CheckBox { Content = "Start when I sign in to Windows", FontSize = 16,
                 IsChecked = StartWithWindows(), Margin = new Thickness(0, 12, 0, 12) };
-            panel.Children.Add(startup);
+            windows.Children.Add(startup);
 
             var actions = new WrapPanel();
             var save = MakeButton("Save and return", delegate
             {
+                int morningHour = (int)morning.SelectedValue;
+                int afternoonHour = (int)afternoon.SelectedValue;
                 int eveningHour = (int)evening.SelectedValue;
                 int nightHour = (int)night.SelectedValue;
-                if (nightHour <= eveningHour)
+                if (morningHour >= afternoonHour || afternoonHour >= eveningHour || eveningHour >= nightHour)
                 {
-                    settingsStatus.Text = "Choose a nighttime start after the evening start.";
-                    settingsStatus.BringIntoView();
+                    SetMessage(message, "Set morning, afternoon, evening, and nighttime in order.");
+                    tabs.SelectedIndex = 0;
                     return;
                 }
-                settings.Fajr = enabled[0].IsChecked == true;
-                settings.ZuhrAsr = enabled[1].IsChecked == true;
-                settings.MaghribIsha = enabled[2].IsChecked == true;
-                settings.FajrVolume = (int)volumes[0].Value;
-                settings.ZuhrAsrVolume = (int)volumes[1].Value;
-                settings.MaghribIshaVolume = (int)volumes[2].Value;
-                settings.Morning = (int)morning.SelectedValue;
-                settings.Evening = eveningHour;
-                settings.Night = nightHour;
-                settings.NightBrightness = (int)brightness.Value;
+                var proposed = settings.Copy();
+                proposed.Display = new DisplayPreferences();
+                readDisplay(proposed.Display);
+                readSpeech(proposed.Display);
+                readWeather(proposed.Display);
+                proposed.Fajr = enabled[0].IsChecked == true;
+                proposed.ZuhrAsr = enabled[1].IsChecked == true;
+                proposed.MaghribIsha = enabled[2].IsChecked == true;
+                proposed.FajrVolume = (int)volumes[0].Value;
+                proposed.ZuhrAsrVolume = (int)volumes[1].Value;
+                proposed.MaghribIshaVolume = (int)volumes[2].Value;
+                proposed.Morning = morningHour;
+                proposed.Afternoon = afternoonHour;
+                proposed.Evening = eveningHour;
+                proposed.Night = nightHour;
+                proposed.NightBrightness = (int)brightness.Value;
                 try
                 {
-                    settings.Save();
+                    proposed.Save();
+                    settings = proposed;
+                    ApplyDisplayPreferences();
                     SetStartup(startup.IsChecked == true);
                     dialog.Close();
                 }
-                catch (IOException) { ShowSaveError(); }
-                catch (UnauthorizedAccessException) { ShowSaveError(); }
-                catch (System.Security.SecurityException) { ShowSaveError(); }
+                catch (IOException) { ShowSaveError(message); }
+                catch (UnauthorizedAccessException) { ShowSaveError(message); }
+                catch (System.Security.SecurityException) { ShowSaveError(message); }
             });
             save.IsDefault = true;
             actions.Children.Add(save);
             var cancel = MakeButton("Cancel", delegate { dialog.Close(); });
             cancel.IsCancel = true;
             actions.Children.Add(cancel);
-            panel.Children.Add(actions);
+            footer.Children.Add(actions);
+            UpdateWeatherDisplay();
             dialog.ShowDialog();
             settingsStatus = null;
+            weatherSettingsStatus = null;
             Focus();
             Refresh();
         }
@@ -210,10 +240,17 @@ namespace BedsideClock
             catch (UnauthorizedAccessException) { settingsStatus.Text = "Could not copy the MP3."; }
         }
 
-        private void ShowSaveError()
+        private static void ShowSaveError(TextBlock message)
         {
-            settingsStatus.Text = "Could not save settings or the Windows startup preference.";
-            settingsStatus.BringIntoView();
+            SetMessage(message, "Could not save settings or the Windows startup preference.");
+        }
+
+        private static void SetMessage(TextBlock message, string text)
+        {
+            message.Text = text;
+            var peer = System.Windows.Automation.Peers.UIElementAutomationPeer.FromElement(message);
+            if (peer != null)
+                peer.RaiseAutomationEvent(System.Windows.Automation.Peers.AutomationEvents.LiveRegionChanged);
         }
 
         private static bool StartWithWindows()
@@ -224,7 +261,7 @@ namespace BedsideClock
 
         private static void SetStartup(bool enabled)
         {
-            if (StartWithWindows() == enabled)
+            if (!enabled && !StartWithWindows())
                 return;
             using (var key = Registry.CurrentUser.CreateSubKey(StartupKey))
             {
@@ -237,8 +274,10 @@ namespace BedsideClock
 
         private static void AddHeading(Panel parent, string text)
         {
-            parent.Children.Add(new TextBlock { Text = text, FontSize = 22, FontWeight = FontWeights.SemiBold,
-                Margin = new Thickness(0, 10, 0, 8) });
+            var heading = new TextBlock { Text = text, FontSize = 22, FontWeight = FontWeights.SemiBold,
+                TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 10, 0, 8) };
+            AutomationProperties.SetHeadingLevel(heading, AutomationHeadingLevel.Level2);
+            parent.Children.Add(heading);
         }
 
         private static ComboBox AddHour(Panel parent, string text, int first, int last, int selected)
@@ -253,28 +292,45 @@ namespace BedsideClock
             return hours;
         }
 
-        private static void AddRow(Panel parent, string text, Control control)
+        private static void AddRow(Panel parent, string text, Control control, TextBlock value = null)
         {
             var row = new DockPanel { Margin = new Thickness(0, 3, 0, 3) };
-            var label = new Label { Content = text, Target = control, Width = 190, FontSize = 15 };
+            var label = new Label { Content = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap },
+                Target = control, Width = 164, FontSize = 15 };
             AutomationProperties.SetLabeledBy(control, label);
+            AutomationProperties.SetName(control, text);
             row.Children.Add(label);
+            if (value != null)
+            {
+                DockPanel.SetDock(value, Dock.Right);
+                row.Children.Add(value);
+            }
             row.Children.Add(control);
             parent.Children.Add(row);
         }
 
-        private static Slider SliderFor(string name, int min, int max, int value)
+        private static Slider SliderFor(string name, int min, int max, int value, int step = 5)
         {
             var slider = new Slider { Minimum = min, Maximum = max, Value = value,
-                TickFrequency = 5, IsSnapToTickEnabled = true, VerticalAlignment = VerticalAlignment.Center,
+                TickFrequency = step, SmallChange = step, LargeChange = step * 2, IsSnapToTickEnabled = true,
+                MinHeight = 28, VerticalAlignment = VerticalAlignment.Center,
                 Margin = new Thickness(8, 0, 8, 0) };
             AutomationProperties.SetName(slider, name);
-            var tip = new ToolTip();
-            tip.SetBinding(ContentControl.ContentProperty, new System.Windows.Data.Binding("Value") {
-                Source = slider, StringFormat = "{0:0}%" });
-            slider.ToolTip = tip;
-            slider.AutoToolTipPlacement = System.Windows.Controls.Primitives.AutoToolTipPlacement.TopLeft;
             return slider;
+        }
+
+        private static Slider AddSlider(Panel panel, string name, int min, int max, int value, int step = 5, string format = "{0:0}%")
+        {
+            var slider = SliderFor(name, min, max, value, step);
+            AddRow(panel, name, slider, ValueLabel(slider, format));
+            return slider;
+        }
+
+        private static TextBlock ValueLabel(Slider slider, string format)
+        {
+            var text = new TextBlock { MinWidth = 48, VerticalAlignment = VerticalAlignment.Center };
+            text.SetBinding(TextBlock.TextProperty, new System.Windows.Data.Binding("Value") { Source = slider, StringFormat = format });
+            return text;
         }
 
         private static Button MakeButton(string text, Action action)
