@@ -2,6 +2,8 @@
 
 A full-screen Windows 11 clock for a bedside laptop. It shows the weekday, part of day, large 12-hour time, AM or PM, date, and a small Suwanee weather symbol. The clock and prayer reminders use Atlanta local time and work offline.
 
+**Setting up the Lenovo?** Start with the [Lenovo installation and overnight setup guide](INSTALL-LENOVO.md). Download the ready-to-run [Windows ZIP from Releases](https://github.com/Cipher212/bedside-clock/releases/latest).
+
 ## Run the clock
 
 1. Extract the Windows ZIP into a folder you plan to keep.
@@ -58,4 +60,4 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\build.ps1 -Test
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 ```
 
-The app is written to `bin\BedsideClock.exe`. A public Windows release can include the executable and `bin\data`. Each household can add its own MP3.
+The app is written to `bin\BedsideClock.exe`. The Windows release includes the executable and timetable. Each household can add its own MP3.
